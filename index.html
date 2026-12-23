@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Steganography with Encryption — LSB + AES</title>
+<style>
+  :root{--bg:#160b2e;--bg2:#221040;--card:#2a1650;--card2:#331b61;--violet:#8b5cf6;--violet2:#c084fc;
+    --pink:#f472b6;--mint:#34d399;--text:#f5f0ff;--muted:#c4b5e8;--line:#4c2a85;--danger:#fb7185;--amber:#fbbf24}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;color:var(--text);min-height:100vh;
+    background:radial-gradient(1100px 600px at 85% -10%,#4c1d95 0%,transparent 60%),
+    radial-gradient(900px 500px at -10% 20%,#701a4d 0%,transparent 55%),linear-gradient(160deg,var(--bg),var(--bg2))}
+  .wrap{max-width:1180px;margin:0 auto;padding:26px 18px 60px}
+  header{text-align:center;padding:18px 10px 8px}
+  .badge{display:inline-block;background:rgba(139,92,246,.18);border:1px solid var(--violet);color:var(--violet2);
+    padding:5px 14px;border-radius:999px;font-size:13px;letter-spacing:.12em;text-transform:uppercase}
+  h1{font-size:clamp(30px,5vw,52px);margin:14px 0 6px;line-height:1.08}
+  h1 .grad{background:linear-gradient(90deg,var(--violet2),var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--muted);font-size:clamp(15px,2.2vw,19px);max-width:780px;margin:0 auto;line-height:1.55}
+  .formula{margin:18px auto 4px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;font-weight:700}
+  .chip{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 16px}
+  .chip b{color:var(--violet2)} .plus{color:var(--pink);font-size:20px}
+  .tabs{display:flex;gap:10px;justify-content:center;margin:26px 0 18px;flex-wrap:wrap}
+  .tab{cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--muted);padding:13px 30px;
+    border-radius:999px;font-size:17px;font-weight:700;font-family:inherit}
+  .tab.active{background:linear-gradient(90deg,var(--violet),#a855f7);color:#fff;border-color:transparent;box-shadow:0 8px 24px rgba(139,92,246,.45)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:860px){.grid{grid-template-columns:1fr}}
+  .card{background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:18px;
+    padding:20px;box-shadow:0 14px 34px rgba(0,0,0,.35)}
+  .card h2{margin:0 0 4px;font-size:21px}
+  .card p.hint{color:var(--muted);margin:0 0 14px;font-size:14.5px;line-height:1.5}
+  label{display:block;font-weight:700;margin:14px 0 6px;font-size:14.5px}
+  textarea,input[type=password]{width:100%;background:#1c0d3d;border:1px solid var(--line);color:var(--text);
+    border-radius:12px;padding:12px 14px;font-size:16px;font-family:inherit}
+  textarea{min-height:92px;resize:vertical}
+  textarea:focus,input:focus{outline:2px solid var(--violet);border-color:transparent}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  button{cursor:pointer;border:none;border-radius:12px;padding:13px 20px;font-size:16px;font-weight:700;font-family:inherit}
+  button:active{transform:scale(.98)}
+  .primary{background:linear-gradient(90deg,var(--violet),var(--pink));color:#fff;box-shadow:0 8px 22px rgba(168,85,247,.4)}
+  .ghost{background:transparent;border:1px solid var(--violet);color:var(--violet2)}
+  .mint{background:linear-gradient(90deg,#059669,var(--mint));color:#06281c}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .drop{border:2px dashed var(--violet);border-radius:14px;padding:16px;text-align:center;color:var(--muted);
+    background:rgba(139,92,246,.07);cursor:pointer;line-height:1.5}
+  .drop:hover{background:rgba(139,92,246,.14)} .drop b{color:var(--text)}
+  .imgs{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+  .imgs figure{margin:0}
+  .imgs canvas{width:100%;border-radius:12px;border:1px solid var(--line);display:block;background:#1c0d3d}
+  .imgs figcaption{text-align:center;color:var(--muted);font-size:13.5px;margin-top:6px;font-weight:600}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px;margin-top:16px}
+  .stat{background:#1c0d3d;border:1px solid var(--line);border-radius:12px;padding:11px;text-align:center}
+  .stat .v{font-size:19px;font-weight:800;color:var(--violet2)}
+  .stat .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-top:2px}
+  .msg{margin-top:16px;border-radius:12px;padding:14px 16px;font-size:15.5px;line-height:1.55;display:none}
+  .msg.ok{display:block;background:rgba(52,211,153,.13);border:1px solid var(--mint)}
+  .msg.err{display:block;background:rgba(251,113,133,.12);border:1px solid var(--danger)}
+  .msg.warn{display:block;background:rgba(251,191,36,.12);border:1px solid var(--amber)}
+  .revealed{font-size:19px;font-weight:700;color:var(--mint);word-break:break-word}
+  .steps{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 2px}
+  .step{flex:1;min-width:118px;text-align:center;background:#1c0d3d;border:1px solid var(--line);border-radius:12px;
+    padding:10px 6px;color:var(--muted);font-size:13.5px;font-weight:600}
+  .step .n{display:block;font-size:19px;color:var(--violet2);font-weight:800}
+  .step.done{border-color:var(--mint);color:var(--text)} .step.done .n{color:var(--mint)}
+  .algo{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:18px}
+  .algo .card h3{margin:0 0 6px;font-size:18px;color:var(--violet2)}
+  .algo .card p{color:var(--muted);line-height:1.55;margin:0;font-size:14.5px}
+  .logcard{margin-top:18px}
+  #log{background:#120726;border:1px solid var(--line);border-radius:12px;padding:14px 16px;
+    font-family:Consolas,Menlo,monospace;font-size:13.5px;line-height:1.7;max-height:220px;overflow:auto;color:#d8ccff}
+  #log .t{color:#8b7bb8}
+  .note{color:var(--muted);font-size:14px;line-height:1.6} .note b{color:var(--amber)}
+  footer{text-align:center;color:var(--muted);margin-top:30px;font-size:14px;line-height:1.7}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="badge">Advanced Information Security · Semester Project #19</span>
+    <h1>Steganography with <span class="grad">Encryption</span></h1>
+    <p class="sub">First we <b>encrypt</b> the secret message with AES, then we <b>hide</b> it inside an ordinary
+      image. Nobody can see the message exists — and even if they find it, they cannot read it without the password.</p>
+    <div class="formula">
+      <span class="chip">Secret message</span><span class="plus">→</span>
+      <span class="chip"><b>AES-256-GCM</b> encryption</span><span class="plus">→</span>
+      <span class="chip"><b>LSB</b> hiding in pixels</span><span class="plus">→</span>
+      <span class="chip">Normal-looking PNG</span>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" id="tabHide">🔒 Hide a Message</button>
+    <button class="tab" id="tabReveal">🔓 Reveal a Message</button>
+  </div>
+
+  <section id="panelHide">
+    <div class="steps" id="hideSteps">
+      <div class="step" data-s="1"><span class="n">1</span>Choose image</div>
+      <div class="step" data-s="2"><span class="n">2</span>Write message</div>
+      <div class="step" data-s="3"><span class="n">3</span>Set password</div>
+      <div class="step" data-s="4"><span class="n">4</span>Encrypt + hide</div>
+      <div class="step" data-s="5"><span class="n">5</span>Download PNG</div>
+    </div>
+    <div class="grid" style="margin-top:16px">
+      <div class="card">
+        <h2>1 · Cover image</h2>
+        <p class="hint">Use the built-in sample image, or upload your own photo. The message is hidden in the
+          least significant bits of the red, green and blue values of each pixel.</p>
+        <div class="drop" id="dropHide"><b>Click to upload an image</b><br>PNG or JPG — the output is always PNG</div>
+        <input type="file" id="fileHide" accept="image/*" class="hidden">
+        <div class="row"><button class="ghost" id="btnSample">Use built-in sample image</button></div>
+        <div class="imgs">
+          <figure><canvas id="coverCanvas" width="640" height="400"></canvas><figcaption>Original (cover) image</figcaption></figure>
+          <figure><canvas id="stegoCanvas" width="640" height="400"></canvas><figcaption>Stego image — message inside</figcaption></figure>
+        </div>
+        <p class="note" id="diffNote">Both images look identical to the human eye: every colour value changes by
+          <b>at most 1 out of 255</b>.</p>
+      </div>
+      <div class="card">
+        <h2>2 · Secret message &amp; password</h2>
+        <p class="hint">The message is encrypted with <b>AES-256-GCM</b>. The key is derived from your password
+          using <b>PBKDF2</b> (100,000 rounds, random salt), so the same password never produces the same key twice.</p>
+        <label for="secretMsg">Secret message</label>
+        <textarea id="secretMsg" placeholder="Type the message you want to hide…">Meet me at the library at 5 PM. This message was hidden inside a picture!</textarea>
+        <label for="hidePass">Password (share it only with the receiver)</label>
+        <input type="password" id="hidePass" placeholder="Enter a strong password" value="">
+        <div class="stats">
+          <div class="stat"><div class="v" id="stSize">–</div><div class="k">Image size</div></div>
+          <div class="stat"><div class="v" id="stCap">–</div><div class="k">Hiding capacity</div></div>
+          <div class="stat"><div class="v" id="stMsg">–</div><div class="k">Message size</div></div>
+          <div class="stat"><div class="v" id="stUsed">–</div><div class="k">Capacity used</div></div>
+        </div>
+        <div class="row">
+          <button class="primary" id="btnHide">🔒 Encrypt &amp; Hide Message</button>
+          <button class="mint hidden" id="btnDownload">⬇ Download Stego PNG</button>
+          <button class="ghost hidden" id="btnToReveal">Send to Reveal tab →</button>
+        </div>
+        <div class="msg" id="hideMsg"></div>
+        <p class="note"><b>Why PNG?</b> PNG is lossless, so every pixel bit survives exactly. JPEG compression
+          rewrites pixel values and would destroy the hidden bits — never send the stego image as JPEG or through
+          apps that compress photos (e.g. WhatsApp photo mode); send it as a <b>document/file</b> instead.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="panelReveal" class="hidden">
+    <div class="steps" id="revealSteps">
+      <div class="step" data-s="1"><span class="n">1</span>Upload stego PNG</div>
+      <div class="step" data-s="2"><span class="n">2</span>Extract LSB bits</div>
+      <div class="step" data-s="3"><span class="n">3</span>Enter password</div>
+      <div class="step" data-s="4"><span class="n">4</span>AES decrypt</div>
+      <div class="step" data-s="5"><span class="n">5</span>Read message</div>
+    </div>
+    <div class="grid" style="margin-top:16px">
+      <div class="card">
+        <h2>1 · Stego image</h2>
+        <p class="hint">Upload the PNG that carries the hidden message. The system reads the least significant
+          bits of every pixel and rebuilds the encrypted data.</p>
+        <div class="drop" id="dropReveal"><b>Click to upload the stego PNG</b><br>It must be the exact PNG file — not a screenshot or JPEG copy</div>
+        <input type="file" id="fileReveal" accept="image/png,image/*" class="hidden">
+        <div class="imgs" style="grid-template-columns:1fr">
+          <figure><canvas id="revealCanvas" width="640" height="400"></canvas><figcaption id="revealCap">No image loaded yet</figcaption></figure>
+        </div>
+      </div>
+      <div class="card">
+        <h2>2 · Password &amp; reveal</h2>
+        <p class="hint">The extracted data is still AES-encrypted. Only the correct password can derive the key
+          and decrypt it. A wrong password fails safely — no partial message is shown.</p>
+        <label for="revealPass">Password</label>
+        <input type="password" id="revealPass" placeholder="Enter the password used while hiding">
+        <div class="row"><button class="primary" id="btnReveal">🔓 Extract &amp; Decrypt</button></div>
+        <div class="msg" id="revealMsg"></div>
+        <div class="stats">
+          <div class="stat"><div class="v" id="rvSize">–</div><div class="k">Image size</div></div>
+          <div class="stat"><div class="v" id="rvPayload">–</div><div class="k">Hidden payload</div></div>
+          <div class="stat"><div class="v" id="rvStatus">–</div><div class="k">Status</div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="algo">
+    <div class="card"><h3>🖼 LSB Steganography</h3>
+      <p>Each pixel has Red, Green and Blue values (0–255). Changing only the <b>last bit</b> of a value changes
+      the colour by at most 1 — invisible to the eye. Three channels = 3 hidden bits per pixel.
+      Capacity = width × height × 3 ÷ 8 bytes.</p></div>
+    <div class="card"><h3>🔐 AES-256-GCM</h3>
+      <p>The message is encrypted <b>before</b> hiding with AES-256 in GCM mode. GCM also adds an authentication
+      tag, so any tampering or a wrong password is detected instead of producing garbage text.</p></div>
+    <div class="card"><h3>🗝 PBKDF2 Key Derivation</h3>
+      <p>The password is stretched into a 256-bit key with PBKDF2-HMAC-SHA-256: 100,000 iterations and a random
+      16-byte salt. This makes brute-force password guessing very slow and expensive.</p></div>
+  </div>
+
+  <div class="card logcard">
+    <h2>Activity log</h2>
+    <p class="hint">Every step the system performs, in order — useful for explaining the demo.</p>
+    <div id="log"></div>
+  </div>
+
+  <footer>
+    Cryptography hides the <b>meaning</b> of a message. Steganography hides the <b>existence</b> of the message.<br>
+    This project combines both — defence in depth. · Runs 100% offline in your browser; no data leaves this device.
+  </footer>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const MAGIC = new Uint8Array([0x53,0x54,0x47,0x31]); // "STG1"
+const SALT_LEN = 16, IV_LEN = 12, HEADER_LEN = 4 + SALT_LEN + IV_LEN + 4;
+const PBKDF2_ITER = 100000;
+let coverReady = false, revealReady = false, lastStegoDataURL = null;
+
+function log(text){
+  const el = $("log"), time = new Date().toLocaleTimeString();
+  el.innerHTML += `<div><span class="t">[${time}]</span> ${text}</div>`;
+  el.scrollTop = el.scrollHeight;
+}
+function showMsg(id, type, html){ const m=$(id); m.className="msg "+type; m.innerHTML=html; }
+function markSteps(panelId, upto){
+  document.querySelectorAll("#"+panelId+" .step").forEach(s=>{
+    s.classList.toggle("done", parseInt(s.dataset.s) <= upto);
+  });
+}
+const fmtBytes = n => n>=1024 ? (n/1024).toFixed(1)+" KB" : n+" B";
+const capacityBytes = (w,h) => Math.floor(w*h*3/8);
+
+function drawSample(canvas){
+  canvas.width = 640; canvas.height = 400;
+  const c = canvas.getContext("2d");
+  const sky = c.createLinearGradient(0,0,0,400);
+  sky.addColorStop(0,"#2b1055"); sky.addColorStop(.55,"#7597de"); sky.addColorStop(1,"#f7c59f");
+  c.fillStyle = sky; c.fillRect(0,0,640,400);
+  c.fillStyle = "rgba(255,255,255,.85)";
+  let seed = 42; const rnd = ()=> (seed = (seed*1103515245+12345)%2147483648)/2147483648;
+  for(let i=0;i<130;i++){ c.globalAlpha=.35+rnd()*.65; c.beginPath();
+    c.arc(rnd()*640, rnd()*190, rnd()*1.6+.4, 0, 7); c.fill(); }
+  c.globalAlpha = 1;
+  const moon = c.createRadialGradient(520,84,8,520,84,70);
+  moon.addColorStop(0,"rgba(255,246,200,1)"); moon.addColorStop(.35,"rgba(255,240,180,.9)");
+  moon.addColorStop(1,"rgba(255,240,180,0)");
+  c.fillStyle = moon; c.beginPath(); c.arc(520,84,70,0,7); c.fill();
+  c.fillStyle = "#fff3c4"; c.beginPath(); c.arc(520,84,34,0,7); c.fill();
+  c.fillStyle = "rgba(230,205,140,.7)";
+  [[508,72,7],[534,96,5],[522,88,4]].forEach(([x,y,r])=>{c.beginPath();c.arc(x,y,r,0,7);c.fill();});
+  const ridge=(base,amp,color,ph)=>{ c.fillStyle=color; c.beginPath(); c.moveTo(0,400);
+    for(let x=0;x<=640;x+=16){ c.lineTo(x, base - Math.abs(Math.sin(x/95+ph))*amp - Math.sin(x/37+ph)*14); }
+    c.lineTo(640,400); c.closePath(); c.fill(); };
+  ridge(300,120,"#3b2a6d",1.2); ridge(345,95,"#2a1a52",3.4); ridge(385,60,"#1a0f38",5.1);
+  c.fillStyle="rgba(20,10,50,.55)"; c.fillRect(0,352,640,48);
+  c.fillStyle="rgba(255,243,196,.35)";
+  for(let i=0;i<26;i++){ const w=18+rnd()*70; c.fillRect(520-w/2+(rnd()-.5)*30, 356+rnd()*38, w, 2); }
+  const tree=(x,y,s)=>{ c.fillStyle="#120826";
+    for(let i=0;i<3;i++){ c.beginPath(); c.moveTo(x,y-i*16*s);
+      c.lineTo(x-15*s+i*3*s, y+16*s-i*14*s); c.lineTo(x+15*s-i*3*s, y+16*s-i*14*s);
+      c.closePath(); c.fill(); }
+    c.fillRect(x-2.5*s, y+14*s, 5*s, 9*s); };
+  [[60,330,1.5],[105,345,1.1],[560,338,1.35],[600,350,1],[30,352,.9]].forEach(([x,y,s])=>tree(x,y,s));
+  c.fillStyle="rgba(255,255,255,.92)"; c.font="bold 21px Georgia,serif";
+  c.fillText("Moonlight over the valley", 26, 48);
+  c.font="14px Georgia,serif"; c.fillStyle="rgba(255,255,255,.75)";
+  c.fillText("A perfectly ordinary picture…", 26, 72);
+}
+function blankStego(){
+  const cv = $("stegoCanvas"), c = cv.getContext("2d");
+  cv.width = $("coverCanvas").width; cv.height = $("coverCanvas").height;
+  c.fillStyle = "#1c0d3d"; c.fillRect(0,0,cv.width,cv.height);
+  c.fillStyle = "#8b7bb8"; c.font = "bold 20px Segoe UI, sans-serif"; c.textAlign = "center";
+  c.fillText("Stego image will appear here", cv.width/2, cv.height/2);
+  c.textAlign = "left";
+}
+function updateHideStats(){
+  const cv = $("coverCanvas"), cap = capacityBytes(cv.width, cv.height);
+  const msgBytes = new TextEncoder().encode($("secretMsg").value).length;
+  const payload = HEADER_LEN + msgBytes + 16;
+  $("stSize").textContent = cv.width+"×"+cv.height;
+  $("stCap").textContent = fmtBytes(cap);
+  $("stMsg").textContent = fmtBytes(msgBytes);
+  $("stUsed").textContent = cap ? Math.max(0.1,(payload/cap*100)).toFixed(1)+"%" : "–";
+}
+function loadCoverFromCanvas(sourceCanvas, label){
+  const cv = $("coverCanvas");
+  cv.width = sourceCanvas.width; cv.height = sourceCanvas.height;
+  cv.getContext("2d").drawImage(sourceCanvas,0,0);
+  coverReady = true; blankStego(); updateHideStats(); markSteps("hideSteps",1);
+  $("btnDownload").classList.add("hidden"); $("btnToReveal").classList.add("hidden");
+  log(`Cover image loaded (${label}): ${cv.width}×${cv.height}px, capacity ${fmtBytes(capacityBytes(cv.width,cv.height))}.`);
+}
+$("btnSample").onclick = ()=>{
+  const t = document.createElement("canvas"); drawSample(t);
+  loadCoverFromCanvas(t, "built-in sample");
+  showMsg("hideMsg","ok","Sample image ready. Now write your message, set a password, and press <b>Encrypt &amp; Hide</b>.");
+};
+function handleImageFile(file, cb){
+  if(!file) return;
+  const img = new Image();
+  img.onload = ()=>{
+    const t = document.createElement("canvas");
+    const scale = Math.min(1, 1600/Math.max(img.naturalWidth, img.naturalHeight));
+    t.width = Math.round(img.naturalWidth*scale); t.height = Math.round(img.naturalHeight*scale);
+    t.getContext("2d").drawImage(img,0,0,t.width,t.height);
+    URL.revokeObjectURL(img.src); cb(t, file.name);
+  };
+  img.onerror = ()=> log("⚠ Could not read that image file.");
+  img.src = URL.createObjectURL(file);
+}
+$("dropHide").onclick = ()=> $("fileHide").click();
+$("fileHide").onchange = e => handleImageFile(e.target.files[0], (t,name)=> loadCoverFromCanvas(t,name));
+$("secretMsg").addEventListener("input", ()=>{ updateHideStats(); markSteps("hideSteps", coverReady?2:0); });
+
+async function deriveKey(password, salt){
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password),
+    "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    {name:"PBKDF2", salt, iterations:PBKDF2_ITER, hash:"SHA-256"},
+    base, {name:"AES-GCM", length:256}, false, ["encrypt","decrypt"]);
+}
+async function encryptMessage(message, password){
+  const salt = crypto.getRandomValues(new Uint8Array(SALT_LEN));
+  const iv = crypto.getRandomValues(new Uint8Array(IV_LEN));
+  const key = await deriveKey(password, salt);
+  const ct = new Uint8Array(await crypto.subtle.encrypt(
+    {name:"AES-GCM", iv}, key, new TextEncoder().encode(message)));
+  const payload = new Uint8Array(HEADER_LEN + ct.length);
+  payload.set(MAGIC,0); payload.set(salt,4); payload.set(iv,4+SALT_LEN);
+  new DataView(payload.buffer).setUint32(4+SALT_LEN+IV_LEN, ct.length, false);
+  payload.set(ct, HEADER_LEN);
+  return payload;
+}
+async function decryptPayload(payload, password){
+  const salt = payload.slice(4, 4+SALT_LEN);
+  const iv = payload.slice(4+SALT_LEN, 4+SALT_LEN+IV_LEN);
+  const ctLen = new DataView(payload.buffer, payload.byteOffset).getUint32(4+SALT_LEN+IV_LEN, false);
+  const ct = payload.slice(HEADER_LEN, HEADER_LEN+ctLen);
+  const key = await deriveKey(password, salt);
+  const pt = await crypto.subtle.decrypt({name:"AES-GCM", iv}, key, ct);
+  return new TextDecoder().decode(pt);
+}
+function embedBytes(imageData, bytes){
+  const d = imageData.data; let bit = 0; const totalBits = bytes.length*8;
+  for(let i=0;i<d.length && bit<totalBits;i++){
+    if(i%4===3) continue;
+    const b = (bytes[bit>>3] >> (7-(bit&7))) & 1;
+    d[i] = (d[i] & 0xFE) | b; bit++;
+  }
+  if(bit<totalBits) throw new Error("Image too small for this message.");
+}
+function extractBytes(imageData, count){
+  const d = imageData.data, out = new Uint8Array(count); let bit = 0;
+  for(let i=0;i<d.length && bit<count*8;i++){
+    if(i%4===3) continue;
+    out[bit>>3] = (out[bit>>3]<<1) | (d[i]&1); bit++;
+  }
+  if(bit<count*8) throw new Error("Image is too small to contain hidden data.");
+  return out;
+}
+
+$("btnHide").onclick = async ()=>{
+  const msg = $("secretMsg").value.trim(), pass = $("hidePass").value;
+  if(!coverReady){ showMsg("hideMsg","warn","Please choose a cover image first (or use the sample image)."); return; }
+  if(!msg){ showMsg("hideMsg","warn","Please write a secret message first."); return; }
+  if(pass.length < 4){ showMsg("hideMsg","warn","Please set a password of at least 4 characters. Longer is stronger."); return; }
+  const cv = $("coverCanvas"), cap = capacityBytes(cv.width, cv.height);
+  const need = HEADER_LEN + new TextEncoder().encode(msg).length + 16;
+  if(need > cap){
+    showMsg("hideMsg","err",`Message is too long for this image. It needs ${fmtBytes(need)} but the image can hide only ${fmtBytes(cap)}. Use a bigger image or a shorter message.`);
+    log("⚠ Hide failed: message exceeds image capacity."); return;
+  }
+  try{
+    $("btnHide").disabled = true;
+    markSteps("hideSteps",3);
+    log("Deriving AES-256 key from password with PBKDF2 (100,000 iterations, random salt)…");
+    const payload = await encryptMessage(msg, pass);
+    log(`Message encrypted with AES-256-GCM. Payload: ${payload.length} bytes (header ${HEADER_LEN} + ciphertext).`);
+    const ctx = cv.getContext("2d");
+    const imgData = ctx.getImageData(0,0,cv.width,cv.height);
+    const before = new Uint8ClampedArray(imgData.data);
+    embedBytes(imgData, payload);
+    let changed = 0, maxDiff = 0;
+    for(let i=0;i<imgData.data.length;i++){
+      const diff = Math.abs(imgData.data[i]-before[i]);
+      if(diff>0) changed++; if(diff>maxDiff) maxDiff = diff;
+    }
+    const sv = $("stegoCanvas"); sv.width = cv.width; sv.height = cv.height;
+    sv.getContext("2d").putImageData(imgData,0,0);
+    lastStegoDataURL = sv.toDataURL("image/png");
+    markSteps("hideSteps",4);
+    log(`Embedded ${payload.length*8} bits into pixel LSBs. ${changed.toLocaleString()} colour values changed, maximum change = ${maxDiff} (out of 255) — invisible.`);
+    $("diffNote").innerHTML = `Pixel check: <b>${changed.toLocaleString()}</b> colour values changed by at most
+      <b>${maxDiff} out of 255</b>. The two images look identical, but the right one now carries your encrypted message.`;
+    $("btnDownload").classList.remove("hidden"); $("btnToReveal").classList.remove("hidden");
+    showMsg("hideMsg","ok",`✅ <b>Message hidden successfully.</b> ${fmtBytes(payload.length)} of encrypted data is inside the image
+      (${(payload.length/cap*100).toFixed(1)}% of its ${fmtBytes(cap)} capacity). Download the PNG and send it as a <b>file/document</b>, and share the password separately.`);
+  }catch(err){
+    showMsg("hideMsg","err","Something went wrong while hiding: "+err.message);
+    log("⚠ Hide error: "+err.message);
+  }finally{ $("btnHide").disabled = false; }
+};
+$("btnDownload").onclick = ()=>{
+  if(!lastStegoDataURL) return;
+  const a = document.createElement("a");
+  a.href = lastStegoDataURL; a.download = "stego-image.png"; a.click();
+  markSteps("hideSteps",5);
+  log("Stego PNG downloaded as stego-image.png. Send it as a document/file so it is not compressed.");
+};
+$("btnToReveal").onclick = ()=>{
+  if(!lastStegoDataURL) return;
+  const img = new Image();
+  img.onload = ()=>{
+    const cv = $("revealCanvas"); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+    cv.getContext("2d").drawImage(img,0,0);
+    revealReady = true; markSteps("revealSteps",1);
+    $("revealCap").textContent = "Stego image received from Hide tab";
+    $("rvSize").textContent = cv.width+"×"+cv.height; $("rvStatus").textContent = "Loaded";
+    switchTab("reveal");
+    log("Stego image copied to the Reveal tab for the live demo.");
+  };
+  img.src = lastStegoDataURL;
+};
+
+$("dropReveal").onclick = ()=> $("fileReveal").click();
+$("fileReveal").onchange = e => handleImageFile(e.target.files[0], (t,name)=>{
+  const cv = $("revealCanvas"); cv.width = t.width; cv.height = t.height;
+  cv.getContext("2d").drawImage(t,0,0);
+  revealReady = true; markSteps("revealSteps",1);
+  $("revealCap").textContent = name;
+  $("rvSize").textContent = cv.width+"×"+cv.height; $("rvStatus").textContent = "Loaded";
+  $("rvPayload").textContent = "–";
+  log(`Reveal image loaded: ${name} (${cv.width}×${cv.height}px).`);
+});
+$("btnReveal").onclick = async ()=>{
+  const pass = $("revealPass").value;
+  if(!revealReady){ showMsg("revealMsg","warn","Please upload the stego PNG first."); return; }
+  if(!pass){ showMsg("revealMsg","warn","Please enter the password."); return; }
+  try{
+    $("btnReveal").disabled = true;
+    const cv = $("revealCanvas");
+    const imgData = cv.getContext("2d").getImageData(0,0,cv.width,cv.height);
+    const header = extractBytes(imgData, HEADER_LEN);
+    markSteps("revealSteps",2);
+    if(!MAGIC.every((b,i)=>header[i]===b)){
+      $("rvStatus").textContent = "No data";
+      showMsg("revealMsg","err","❌ <b>No hidden message found in this image.</b> It is either a normal image, or the hidden bits were destroyed by JPEG conversion/compression. Use the original stego PNG file.");
+      log("⚠ Magic marker STG1 not found — this image carries no hidden payload (or it was compressed).");
+      return;
+    }
+    const ctLen = new DataView(header.buffer).getUint32(4+SALT_LEN+IV_LEN, false);
+    if(HEADER_LEN+ctLen > capacityBytes(cv.width,cv.height) || ctLen<=0){
+      showMsg("revealMsg","err","❌ The hidden data header is damaged. The image was probably resized or compressed after hiding.");
+      log("⚠ Invalid payload length in header."); return;
+    }
+    const payload = extractBytes(imgData, HEADER_LEN+ctLen);
+    $("rvPayload").textContent = fmtBytes(payload.length);
+    log(`Extracted ${payload.length} hidden bytes from pixel LSBs. Decrypting with AES-256-GCM…`);
+    markSteps("revealSteps",3);
+    const message = await decryptPayload(payload, pass);
+    markSteps("revealSteps",5);
+    $("rvStatus").textContent = "Verified ✓";
+    showMsg("revealMsg","ok",`✅ <b>Message revealed and verified</b> (AES-GCM authentication passed):<br><span class="revealed">“${message.replace(/</g,"&lt;")}”</span>`);
+    log("Decryption successful. GCM authentication tag verified — message is original and untampered.");
+  }catch(err){
+    $("rvStatus").textContent = "Failed";
+    showMsg("revealMsg","err","❌ <b>Decryption failed.</b> The password is wrong, or the hidden data was changed. AES-GCM refuses to show any message unless the password and data are exactly correct.");
+    log("⚠ AES-GCM decryption failed (wrong password or tampered data). No message shown.");
+  }finally{ $("btnReveal").disabled = false; }
+};
+
+function switchTab(which){
+  $("panelHide").classList.toggle("hidden", which!=="hide");
+  $("panelReveal").classList.toggle("hidden", which!=="reveal");
+  $("tabHide").classList.toggle("active", which==="hide");
+  $("tabReveal").classList.toggle("active", which==="reveal");
+}
+$("tabHide").onclick = ()=> switchTab("hide");
+$("tabReveal").onclick = ()=> switchTab("reveal");
+
+(function init(){
+  const t = document.createElement("canvas"); drawSample(t);
+  loadCoverFromCanvas(t, "built-in sample");
+  const rc = $("revealCanvas"), rctx = rc.getContext("2d");
+  rctx.fillStyle = "#1c0d3d"; rctx.fillRect(0,0,rc.width,rc.height);
+  rctx.fillStyle = "#8b7bb8"; rctx.font = "bold 20px Segoe UI, sans-serif"; rctx.textAlign = "center";
+  rctx.fillText("Stego image will appear here", rc.width/2, rc.height/2); rctx.textAlign = "left";
+  log("System ready. Sample cover image loaded — set a password and press Encrypt & Hide.");
+  if(!window.crypto || !crypto.subtle)
+    log("⚠ WebCrypto is unavailable in this browser context. Open the file in Chrome/Edge/Firefox.");
+  const demoPass = "demo1234";
+  if(location.hash === "#demo-hide" || location.hash === "#demo-reveal" || location.hash === "#demo-wrong"){
+    $("hidePass").value = demoPass;
+    setTimeout(async ()=>{
+      await $("btnHide").onclick();
+      if(location.hash === "#demo-reveal" || location.hash === "#demo-wrong"){
+        $("btnToReveal").onclick();
+        setTimeout(async ()=>{ $("revealPass").value = location.hash === "#demo-wrong" ? "wrong-password" : demoPass; await $("btnReveal").onclick(); }, 350);
+      }
+    }, 350);
+  }
+})();
+</script>
+</body>
+</html>
